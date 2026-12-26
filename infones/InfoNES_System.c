@@ -96,6 +96,31 @@ void lcd_appinit(void) {
 static void *framebuf_mem;
 static uint16_t *framebuf;
 
+#define CAP_FRAME_SKIP 6
+static FILE *cap_fp = NULL;
+static unsigned cap_tick = 0;
+
+static void cap_open(void) {
+	if (!cap_fp) {
+		cap_fp = fopen("games/cap.rgb", "ab");
+	}
+}
+
+static void cap_write(const uint16_t *fb) {
+	struct sys_display *disp = &sys_data.display;
+	if (!cap_fp) return;
+	if ((cap_tick++ % CAP_FRAME_SKIP) != 0) return;
+	fwrite(fb, 2, (size_t)disp->w2 * (size_t)disp->h2, cap_fp);
+}
+
+static void cap_close(void) {
+	if (cap_fp) {
+		fflush(cap_fp);
+		fclose(cap_fp);
+		cap_fp = NULL;
+	}
+}
+
 static void framebuf_init(void) {
 	struct sys_display *disp = &sys_data.display;
 	int w = disp->w2, h = disp->h2;
@@ -155,6 +180,7 @@ int main(int argc, char **argv) {
 	}
 	LoadSRAM();
 	framebuf_init();
+	cap_open();
 	sys_framebuffer(framebuf);
 	sys_start();
 
@@ -162,6 +188,7 @@ int main(int argc, char **argv) {
 	timertick = 0; timertick_ms = 0;
 
 	InfoNES_Main();
+	cap_close();
 	SaveSRAM();
 	return 0;
 }
@@ -317,6 +344,7 @@ void InfoNES_LoadFrame(void) {
 	h = 240 - crop * 2;
 	src = WorkFrame + crop * 256;
 	scr_update_fn[sys_data.scaler](src, framebuf, h);
+	cap_write(framebuf);
 	sys_start_refresh();
 	wait_frame();
 }
@@ -474,4 +502,3 @@ void InfoNES_SoundClose(void) {}
 void InfoNES_SoundOutput(int samples, BYTE *wave1, BYTE *wave2, BYTE *wave3, BYTE *wave4, BYTE *wave5) {
 	(void)samples; (void)wave1; (void)wave2; (void)wave3; (void)wave4; (void)wave5;
 }
-
